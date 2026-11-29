@@ -2,12 +2,14 @@ import { useEffect } from 'react';
 import { libelleDuree, rythmeCourt } from '../lib/catalogue.ts';
 import { aujourdhui, ilYa } from '../lib/dates.ts';
 import { besoinsVisibles, ficheDe } from '../lib/fiches.ts';
+import { materielDeTache } from '../lib/materiel.ts';
 import { estFaiteLe, estQuick } from '../lib/fraicheur.ts';
 import type { Maison } from '../lib/useMaison.ts';
 import type { Tache } from '../lib/types.ts';
 import { Feuille } from './Feuille.tsx';
 import { Illus } from './Illus.tsx';
 import { BesoinFiche } from './Produits.tsx';
+import { LigneMaterielFiche } from './Materiel.tsx';
 import type { Message } from './Bandeau.tsx';
 
 /** « Comment faire » : produits, matériel, étapes, astuce et mises en garde. */
@@ -31,6 +33,7 @@ export function FicheTache({
   const jour = aujourdhui();
   const fiche = ficheDe(tache);
   const besoins = besoinsVisibles(tache, maison.produits);
+  const materiel = materielDeTache(tache);
   const piece = maison.pieces.find((p) => p.id === tache.piece_id);
   const qui = maison.profils.find((p) => p.id === tache.derniere_par)?.prenom;
   const faite = estFaiteLe(tache, jour);
@@ -62,22 +65,26 @@ export function FicheTache({
         </div>
       )}
 
-      {besoins.length > 0 && (
+      {(besoins.length > 0 || materiel.connus.length > 0 || materiel.autres.length > 0) && (
         <section className="bloc">
-          <p className="etiquette-champ">Produits</p>
-          <ul className="besoins">
-            {besoins.map((options) => (
-              <BesoinFiche key={options.join('|')} options={options} maison={maison} informer={informer} />
-            ))}
-          </ul>
+          <p className="etiquette-champ">À prendre</p>
+          {(besoins.length > 0 || materiel.connus.length > 0) && (
+            <ul className="besoins">
+              {besoins.map((options) => (
+                <BesoinFiche key={options.join('|')} options={options} maison={maison} informer={informer} />
+              ))}
+              {materiel.connus.map((m) => (
+                <LigneMaterielFiche key={m.cle} materiel={m} maison={maison} />
+              ))}
+            </ul>
+          )}
+          {materiel.autres.length > 0 && (
+            <p className="materiel">
+              <Illus nom="hammer-and-wrench" taille={20} />
+              <span>{materiel.autres.join(' · ')}</span>
+            </p>
+          )}
         </section>
-      )}
-
-      {fiche?.materiel && (
-        <p className="materiel">
-          <Illus nom="hammer-and-wrench" taille={20} />
-          <span>{fiche.materiel.join(' · ')}</span>
-        </p>
       )}
 
       {fiche ? (

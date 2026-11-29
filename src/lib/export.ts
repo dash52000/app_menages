@@ -1,7 +1,7 @@
 // Exports CSV / JSON pour analyser ses données ailleurs (R, tableur…).
 // Chaque ligne garde son id stable : on peut recroiser les fichiers entre eux
 // (tâches ↔ historique ↔ journal) et avec les autres applis.
-import type { Piece, Produit, Profil, Tache } from './types.ts';
+import type { Materiel, Piece, Produit, Profil, Tache } from './types.ts';
 
 type Ligne = Record<string, unknown>;
 
@@ -47,10 +47,14 @@ export function csvTaches(taches: Tache[], pieces: Piece[], profils: Profil[]): 
       produits_ids: (t.produits ?? []).join('|'),
       note: t.note,
       cree_le: t.cree_le,
+      suivante_id: t.suivante_id ?? '',
+      suite_delai_min: t.suite_delai_min ?? '',
+      suite_seule: t.suite_seule ?? '',
     })),
     [
       'id', 'piece_id', 'piece', 'nom', 'icone', 'rythme_jours', 'duree_min', 'quick', 'derniere_fois',
       'derniere_par_id', 'derniere_par', 'reporte_jusqu_au', 'fiche_id', 'produits_ids', 'note', 'cree_le',
+      'suivante_id', 'suite_delai_min', 'suite_seule',
     ],
   );
 }
@@ -75,8 +79,16 @@ export function csvProduits(produits: Produit[], profils: Profil[]): string {
       maj_par_id: x.maj_par,
       maj_par: prenomDe(profils, x.maj_par),
       maj_le: x.maj_le,
+      lieu: x.lieu ?? '',
     })),
-    ['id', 'cle', 'nom', 'icone', 'etat', 'indispensable', 'courses_le', 'maj_par_id', 'maj_par', 'maj_le'],
+    ['id', 'cle', 'nom', 'icone', 'etat', 'indispensable', 'courses_le', 'maj_par_id', 'maj_par', 'maj_le', 'lieu'],
+  );
+}
+
+export function csvMateriel(materiel: Materiel[]): string {
+  return versCsv(
+    materiel.map((m) => ({ id: m.id, cle: m.cle, nom: m.nom, icone: m.icone, lieu: m.lieu, cree_le: m.cree_le })),
+    ['id', 'cle', 'nom', 'icone', 'lieu', 'cree_le'],
   );
 }
 

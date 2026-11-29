@@ -4,6 +4,8 @@ import { BANQUE_ICONES, CATALOGUE, DUREES, RYTHMES, libelleDuree, libelleRythme 
 import type { Maison } from '../lib/useMaison.ts';
 import type { Piece, Produit, Tache } from '../lib/types.ts';
 import { nomProche } from '../lib/doublons.ts';
+import { CHAINES, DELAIS_SUITE, creeBoucle, libelleDelai } from '../lib/chaine.ts';
+import { normaliser } from '../lib/normalise.ts';
 import { cleFiche, refsEnIds } from '../lib/fiches.ts';
 import { Feuille } from './Feuille.tsx';
 import { Illus } from './Illus.tsx';
@@ -35,6 +37,17 @@ export function FeuilleTache({
   // Les produits d'une tâche sont retenus par leur id (les anciennes clés de catalogue sont converties).
   const [produits, setProduits] = useState<string[]>(() => refsEnIds(tache?.produits ?? [], maison.produits));
   const fiche = cleFiche(nom) ?? tache?.fiche_id ?? tache?.fiche ?? null;
+  // « Ensuite » (F9) : la tâche qu'on fait suivre, et au bout de combien de temps.
+  const [suivante, setSuivante] = useState<string>(tache?.suivante_id ?? '');
+  const [delai, setDelai] = useState<number>(tache?.suite_delai_min ?? 120);
+  const candidates = tache
+    ? maison.taches
+        .filter((x) => x.id !== tache.id && !creeBoucle(tache.id, x.id, maison.taches))
+        .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
+    : [];
+  // Suggestion du catalogue (ex. « Lancer le lave-vaisselle » → « Vider le lave-vaisselle »), seulement si la suite existe déjà.
+  const chaine = tache ? CHAINES.find((c) => normaliser(c.origine) === normaliser(tache.nom)) : undefined;
+  const suggeree = chaine ? candidates.find((x) => normaliser(x.nom) === normaliser(chaine.suite)) : undefined;
   const basculerProduit = (x: Produit) =>
     setProduits((l) => (l.includes(x.id) ? l.filter((y) => y !== x.id) : [...l, x.id]));
 
@@ -63,6 +76,7 @@ export function FeuilleTache({
         note: note.trim() || null,
         produits: produits.length ? produits : null,
       });
+      maison.lierSuite(tache, suivante || null, delai);
     } else {
       maison.ajouterTache(
         piece.id,
@@ -215,6 +229,47 @@ export function FeuilleTache({
                 </button>
               ))}
           </div>
+        </div>
+      )}
+
+      {tache && (
+        <div className="bloc">
+          <p className="etiquette-champ">Ensuite</p>
+          <p className="discret petit">
+            Quand tu la fais, une autre tâche apparaît dans Aujourd’hui après le délai (sans notification). Elle n’a pas de rythme à elle.
+          </p>
+          <label className="champ">
+            <span>Faire suivre</span>
+            <select value={suivante} onChange={(e) => setSuivante(e.target.value)}>
+              <option value="">Aucune suite</option>
+              {candidates.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.nom} · {maison.pieces.find((p) => p.id === x.piece_id)?.nom ?? ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          {suggeree && suivante !== suggeree.id && (
+            <button
+              className="puce"
+              onClick={() => {
+                setSuivante(suggeree.id);
+                setDelai(chaine!.delaiMin);
+              }}
+            >
+              Suggéré : {suggeree.nom} · {libelleDelai(chaine!.delaiMin)} après
+            </button>
+          )}
+          {suivante && (
+            <div className="puces" role="group" aria-label="Au bout de combien de temps">
+              {DELAIS_SUITE.map((d) => (
+                <button key={d.min} className={`puce ${d.min === delai ? 'active' : ''}`} onClick={() => setDelai(d.min)}>
+                  {d.libelle}
+                </button>
+              ))}
+            </div>
+          )}
+          {suivante && delai > 0 && <p className="discret petit">Pas de suite la nuit : si ça tombe entre 22 h et 7 h, elle attend le matin.</p>}
         </div>
       )}
 

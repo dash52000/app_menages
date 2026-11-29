@@ -8,6 +8,7 @@ import type { Maison } from '../lib/useMaison.ts';
 import type { Produit } from '../lib/types.ts';
 import { Feuille } from './Feuille.tsx';
 import { Illus } from './Illus.tsx';
+import { SectionMateriel } from './Materiel.tsx';
 import type { Message } from './Bandeau.tsx';
 
 /** Les produits ménagers à disposition, en trois états, reliés à la liste de courses. */
@@ -143,6 +144,8 @@ export function Placard({ maison, informer }: { maison: Maison; informer: (m: Me
       <button className="bouton-secondaire large" onClick={() => setAjout(true)}>
         + Ajouter un produit
       </button>
+
+      <SectionMateriel maison={maison} informer={informer} />
 
       {ajout && <FeuilleAjoutProduit maison={maison} onFermer={() => setAjout(false)} informer={informer} />}
       {detail && (

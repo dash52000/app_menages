@@ -18,6 +18,7 @@ import {
 import { libelleDuree } from '../lib/catalogue.ts';
 import { besoinsVisibles } from '../lib/fiches.ts';
 import { evenementFin, evenementSortie } from '../lib/journal.ts';
+import { estSuite, originesDe } from '../lib/chaine.ts';
 import type { Maison } from '../lib/useMaison.ts';
 import type { Action, Profil, Tache } from '../lib/types.ts';
 import { Anneau, phraseJauge } from './Jauge.tsx';
@@ -28,6 +29,7 @@ import { AutreFait } from './AutreFait.tsx';
 import { UneMinute } from './UneMinute.tsx';
 import { Eclairage } from './Eclairage.tsx';
 import { SaisieIA } from './SaisieIA.tsx';
+import { Motifs } from './Motifs.tsx';
 import type { Message } from './Bandeau.tsx';
 
 interface Fait {
@@ -102,6 +104,8 @@ export function Aujourdhui({
   const [ficheOuverte, setFicheOuverte] = useState<string | null>(null);
   const [autreFait, setAutreFait] = useState(false);
   const [uneMinute, setUneMinute] = useState(false);
+  // La dernière carte passée avec « Autre » : on propose (sans insister) d'en dire la raison.
+  const [refus, setRefus] = useState<Tache | null>(null);
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const videNote = useRef<Jour | null>(null);
@@ -224,6 +228,7 @@ export function Aujourdhui({
   const moiProfil = profils.find((p) => p.id === moi);
 
   const agir = (t: Tache, action: Action, autre?: Profil) => {
+    setRefus(null);
     const annuler = maison.agir(t.id, action, { depuis: 'check', profilId: autre?.id });
     setSession((s) =>
       s ? { ...s, faits: { ...s.faits, [t.id]: { action, quand: jour, profilId: autre?.id, annuler } } } : s,
@@ -255,6 +260,7 @@ export function Aujourdhui({
   const proposerAutre = (t: Tache) => {
     if (!session) return;
     maison.refuser(t); // pas reproposée avant 48 h
+    setRefus(t);
     if (session.autres >= MAX_AUTRES) {
       maison.noter('autre_proposition', { depuis: 'check', tache: t.nom, rang: session.autres + 1, liste: true }, t.id);
       setAutreFait(true);
@@ -386,6 +392,8 @@ export function Aujourdhui({
                 : `${cartes.length} petites choses aujourd’hui.`}
           </p>
 
+          {refus && <Motifs key={refus.id} maison={maison} tache={refus} depuis="check" onFermer={() => setRefus(null)} informer={informer} />}
+
           <ul className="cartes">
             {cartes.map((t) => {
               const f = session.faits[t.id];
@@ -454,6 +462,11 @@ export function Aujourdhui({
                         {nomPiece(t)} · {libelleDuree(t.duree_min)}
                       </span>
                       {estQuick(t) && <span className="etiquette etiquette-quick">Quick</span>}
+                      {estSuite(t) && (
+                        <span className="etiquette etiquette-suite">
+                          Suite{originesDe(t.id, taches)[0] ? ` · ${originesDe(t.id, taches)[0].nom}` : ''}
+                        </span>
+                      )}
                       {estDeFond(t, jour) && <span className="etiquette etiquette-fond">Tâche de fond</span>}
                       {besoinsVisibles(t, maison.produits).length > 0 && (
                         <LigneProduit options={besoinsVisibles(t, maison.produits)[0]} maison={maison} />

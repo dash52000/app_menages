@@ -101,6 +101,7 @@ export function BesoinFiche({
         <strong>{(choisi ?? ideal).nom}</strong>
         <span className="discret petit">{statut}</span>
         {enMain && <span className="discret petit">{verifieDepuis(enMain.maj_le, aujourdhui())}</span>}
+        {enMain?.lieu && <span className="discret petit">Rangé : {enMain.lieu}</span>}
       </span>
       {enMain && enMain.etat === 'ok' && (
         <button className="bouton-etat" onClick={() => signaler('bas')}>

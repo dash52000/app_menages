@@ -44,12 +44,16 @@ export const CATALOGUE: PieceCatalogue[] = [
     coche: true,
     taches: [
       t('Sortir les poubelles', 'wastebasket', 21, 2),
+      // Suite de « Sortir les poubelles » (chaînage F9, voir chaine.ts) : proposée mais pas cochée d'office.
+      t('Remettre un sac poubelle', 'wastebasket', 21, 1, false, false),
       t('Sortir le tri', 'recycling-symbol', 10, 2),
       t('Vitres', 'window', 90, 45),
       t('Lancer une lessive', 't-shirt', 3, 5, false),
       t('Interrupteurs et poignées', 'light-bulb', 30, 10, false),
       t('Bouches de VMC', 'dashing-away', 180, 15, false),
       t('Purger les radiateurs', 'thermometer', 365, 20, false),
+      t('Faire les courses', 'shopping-cart', 7, 60, false),
+      t('Ranger les courses', 'package', 7, 10, false),
     ],
   },
   {
@@ -58,6 +62,7 @@ export const CATALOGUE: PieceCatalogue[] = [
     icone: 'cooking',
     coche: true,
     taches: [
+      t('Lancer le lave-vaisselle', 'bubbles', 2, 2, false),
       t('Vider le lave-vaisselle', 'fork-and-knife-with-plate', 4, 2),
       t('Nettoyer le plan de travail', 'sponge', 2, 5),
       t('Essuyer la façade du frigo', 'ice', 14, 1),
@@ -161,6 +166,7 @@ export const CATALOGUE: PieceCatalogue[] = [
     coche: false,
     taches: [
       t('Lancer une lessive', 't-shirt', 3, 5),
+      t('Étendre le linge', 't-shirt', 3, 10, false),
       t('Plier et ranger le linge', 'basket', 3, 15),
       t('Filtre du sèche-linge', 'dashing-away', 7, 2, false),
       t('Nettoyer le lave-linge', 'bubbles', 30, 15, false),

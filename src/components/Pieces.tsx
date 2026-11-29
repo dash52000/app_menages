@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BANQUE_ICONES, CATALOGUE, estSaisonniere, rythmeCourt } from '../lib/catalogue.ts';
 import { aujourdhui, ilYa, jourRelatif } from '../lib/dates.ts';
 import { estDue, estFaiteLe, figeeDepuis, fraicheurAffichee, jauge, tachesActives, urgence, estQuick } from '../lib/fraicheur.ts';
+import { estSuite, originesDe } from '../lib/chaine.ts';
 import type { Maison } from '../lib/useMaison.ts';
 import type { Piece, Profil, Tache } from '../lib/types.ts';
 import { Anneau, Barre } from './Jauge.tsx';
@@ -195,6 +196,8 @@ function DetailPiece({
           const fige = Boolean(figeeDepuis(t, maison.pieces));
           const faite = estFaiteLe(t, jour);
           const qui = nomProfil(t.derniere_par);
+          const suite = estSuite(t);
+          const origine = suite ? originesDe(t.id, maison.taches)[0] : undefined;
           const quand = !t.derniere_fois
             ? 'jamais faite'
             : t.derniere_par
@@ -207,11 +210,11 @@ function DetailPiece({
                 <span className="ligne-tache-texte">
                   <strong>{t.nom}</strong>
                   <span className="discret petit">
-                    {quand} · {rythmeCourt(t.rythme_jours)}
+                    {suite ? `Suite${origine ? ` de « ${origine.nom} »` : ''}` : `${quand} · ${rythmeCourt(t.rythme_jours)}`}
                     {arret && !fige ? ' · toute l’année' : ''}
                     {estQuick(t) && <span className="etiquette etiquette-quick en-ligne">Quick</span>}
                   </span>
-                  <Barre fraicheur={f} />
+                  {!suite && <Barre fraicheur={f} />}
                 </span>
               </button>
               <span className="coches">

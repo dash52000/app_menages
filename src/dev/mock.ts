@@ -14,6 +14,7 @@ const tables: Record<string, Ligne[]> = {
   menage_historique: [],
   menage_journal: [],
   menage_produits: [],
+  menage_materiel: [],
   // Tables de Panier (liste de courses), pour tester « Aux courses ».
   produits: [],
   articles_liste: [],
