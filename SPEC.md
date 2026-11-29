@@ -134,6 +134,7 @@ Ajout : champ « Dis-le en une phrase » dans Aujourd'hui (V1.13, IA1 : écrire,
 - Un délai qui tombe entre 22 h et 7 h fait apparaître la suite à 7 h le lendemain ; un délai nul n'est pas décalé. Pas de notification.
 - Cocher une suite sans avoir coché son origine = simple coche, rien de caché dans l'historique. Annuler l'origine annule aussi le déclenchement.
 - Un test (`chaine.test.ts`) couvre la règle de nuit, l'apparition de la suite, les boucles et les chaînes du catalogue.
+- **Activé sur le foyer le 29/11** (en base, une transaction avec garde-fous, événements `tache_creee` et `suite_reglee` avec `par: 'admin'`) : 5 tâches ajoutées (Lancer le lave-vaisselle, Étendre le linge, Remettre un sac poubelle, Faire les courses, Ranger les courses ; 56 → 61 tâches) et 5 liens posés. Le lien poubelle part de « Sortir les poubelles noires » (21 j), posé à la main car le nom ne correspond pas au catalogue. Conséquence : « Vider le lave-vaisselle » (quick) et « Plier et ranger le linge » n'apparaissent plus selon leur rythme, seulement après leur origine ; « Aucune suite » dans « Ensuite » rend le rythme.
 
 **F10 — Matériel** · *en ligne en V1.14 (29/11)*
 - Section « Matériel » du placard : où c'est rangé (aspirateur, balai, seau…) ; catalogue court plus du matériel ajouté à la main. Pas d'état, pas de relance.
@@ -204,7 +205,7 @@ Ajout : champ « Dis-le en une phrase » dans Aujourd'hui (V1.13, IA1 : écrire,
 
 ## 10. Notifications
 
-Rappel unique calé sur la routine du foyer : accord de principe du 30/10, **pas encore réalisé** au 25/11 (Q4). À spécifier avant de coder : heure, canal (notification web sur iPhone : à vérifier, elle demande en général d'installer l'appli sur l'écran d'accueil) et contenu. Aucune autre notification dans cette fiche.
+Rappel unique calé sur la routine du foyer : accord de principe du 30/10, **mis de côté le 29/11** (décision de Damien : « on oublie pour l'instant les rappels »). Pour plus tard : la notification web marche sur iPhone, y compris dans l'UE, seulement si l'appli est installée sur l'écran d'accueil (iOS 16.4 et plus) ; idées notées sans décision : un seul message qui mentionne une suite en attente, silence si l'appli a déjà servi dans la journée. À spécifier avant de coder : heure, canal (notification web sur iPhone : à vérifier, elle demande en général d'installer l'appli sur l'écran d'accueil) et contenu. Aucune autre notification dans cette fiche.
 
 ## 11. Dérogations aux planchers
 
@@ -226,11 +227,11 @@ NFC ; tâches attitrées ; suivi de rivaux, classements, niveaux, XP ; chat libr
 ## 14. Questions ouvertes
 
 Q1 à Q5 et Q7 tranchées le 25/11 (voir §16). Restent :
-- **Q6** : heure, canal et contenu du rappel unique (J8).
+- **Q6** : heure, canal et contenu du rappel unique (J8) : en suspens, rappels mis de côté le 29/11.
 - **Q9** : les tables de Panier (`produits`, `produits_alias`, `articles_liste`, `courses`, `courses_articles`), dans lesquelles Coup de frais écrit pour « Aux courses », ont une règle « toujours vrai » pour `anon` et `authenticated` : n'importe qui ayant la clé publique peut les lire et les modifier. Hors périmètre de cette fiche (autre appli) ; à traiter dans Panier (Opus).
 - **Q8** : valider avec Laeti la restauration des durées d'avant pour les 8 tâches passées à 1 min (F5).
 - **Q10** : après 2 semaines de motifs de refus (F11), lesquels dominent ? Décide si on reprend « à portée » ou si on simplifie les fiches (« Trop long ou flou »).
-- **Q11** : le foyer en ligne n'a pas « Lancer le lave-vaisselle », « Étendre le linge », « Remettre un sac poubelle », « Faire les courses » ni « Ranger les courses » : les chaînes préremplies ne se forment qu'une fois ces tâches ajoutées depuis le catalogue (ou liées à la main dans « Ensuite »).
+- ~~**Q11**~~ : tranchée le 29/11, chaînes activées en base (voir F9). Reste à voir avec Laeti si « Vider le lave-vaisselle » sans rythme propre lui convient.
 - **Q12** : le matériel du catalogue recoupe quelques produits-outils déjà au placard (balai, seau, serpillière, raclette, brosse WC, pelle) : à décider si on les retire de la liste des produits.
 
 ## 15. Jalons (modèle indiqué pour économiser les crédits)
@@ -246,7 +247,7 @@ Q1 à Q5 et Q7 tranchées le 25/11 (voir §16). Restent :
 | J5 | IA2 | Sonnet |
 | J6 | IA3 (après 2 semaines de journal propre) | Sonnet |
 | J7 | IA4 | Sonnet |
-| J8 | Rappel unique (spec à écrire d'abord, voir §10) | Sonnet |
+| J8 | Rappel unique (spec à écrire d'abord, voir §10) | Sonnet · mis de côté le 29/11 |
 
 ## 16. Journal des décisions
 
@@ -264,6 +265,8 @@ Q1 à Q5 et Q7 tranchées le 25/11 (voir §16). Restent :
 - **25/11/2026 (J3, sécurité)** : limites d'essais 5 par téléphone / 15 min et 30 pour le projet / 1 h (jonction), 3 par téléphone et 20 pour le projet / 24 h (création) ; code toujours à 6 signes (la limite suffit) ; un essai bloqué l'est sans sermon (« laisse passer un quart d'heure ») ; trace des essais sans le code tapé, gardée 30 jours ; les règles de Panier ne sont pas touchées depuis cette appli (Q9).
 
 - **29/11/2026 (F9 à F11, découpage validé)** : délai par lien ; suite sans rythme propre, grise jusqu'à traitement ; origine oubliée = simple coche ; délai de nuit reporté au matin (7 h) ; lien réglé dans la fiche de l'origine (section « Ensuite ») ; matériel = où c'est rangé + « À prendre » dans la fiche, sans état ; motifs de refus en 1 tap, dans le journal seulement ; lieux demandés seulement quand ça coince ; « à portée » mis de côté (pas de préférence, on mesure d'abord) ; code écrit sans batterie de tests (un seul fichier de test ciblé), à la demande de Damien. Choix d'implémentation : `suite_seule` recopié sur la suite pour garder les fonctions de fraîcheur pures ; les colonnes ne sont écrites que quand elles servent (pas de dépendance à la migration pour cocher) ; migration à lancer avant le déploiement ; matériel sans temps réel.
+
+- **29/11/2026 (après la 1.14.0)** : chaînes activées directement en base plutôt qu'à la main dans l'appli ; poubelles liées à « Sortir les poubelles noires » ; rappels mis de côté.
 
 ## 17. Checklist « terminé » pour cette itération
 
