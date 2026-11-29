@@ -10,10 +10,11 @@ import { CLES, ecrire, lire } from './stockage.ts';
 import { ajouterJours, aujourdhui, ecart, type Jour } from './dates.ts';
 import { dateApresReprise, derniereFoisInitiale } from './fraicheur.ts';
 import { cleFiche, ficheDe } from './fiches.ts';
+import { liensCatalogue, momentSuite, type LienPose } from './chaine.ts';
 import { detailsMarques } from './journal.ts';
 import { normaliser } from './normalise.ts';
 import { PRODUITS, emojiPour, type EtatProduit } from './produits.ts';
-import type { Action, Foyer, Membre, Piece, Produit, Profil, Tache } from './types.ts';
+import type { Action, Foyer, Materiel, Membre, Piece, Produit, Profil, Tache } from './types.ts';
 
 export type Statut = 'chargement' | 'ok' | 'hors-ligne' | 'introuvable';
 
@@ -24,7 +25,8 @@ type Table =
   | 'menage_taches'
   | 'menage_historique'
   | 'menage_journal'
-  | 'menage_produits';
+  | 'menage_produits'
+  | 'menage_materiel';
 
 type Ligne = Record<string, unknown>;
 
@@ -41,6 +43,7 @@ interface Etat {
   pieces: Piece[];
   taches: Tache[];
   produits: Produit[];
+  materiel: Materiel[];
 }
 
 interface Cache extends Etat {
@@ -53,21 +56,22 @@ interface Cache extends Etat {
 /** Une session de test s'éteint d'elle-même au bout de ce nombre d'heures. */
 export const DUREE_TEST_H = 3;
 
-const VIDE: Etat = { foyer: null, profils: [], pieces: [], taches: [], produits: [] };
+const VIDE: Etat = { foyer: null, profils: [], pieces: [], taches: [], produits: [], materiel: [] };
 
 const LISTES = {
   menage_profils: 'profils',
   menage_pieces: 'pieces',
   menage_taches: 'taches',
   menage_produits: 'produits',
+  menage_materiel: 'materiel',
 } as const;
 
 /** Colonnes ajoutées en V1.5 : retirées des envois tant que la base n'est pas à jour. */
 const COLONNES_15 = ['fiche', 'note', 'produits'] as const;
 
-/** La table n'existe pas encore (schema.sql V1.5 pas encore relancé). */
-function tableAbsente(e: { code?: string; message?: string } | null): boolean {
-  return Boolean(e && (e.code === 'PGRST205' || e.code === '42P01' || /menage_produits/.test(e.message ?? '')));
+/** La table n'existe pas encore (schema.sql pas encore relancé). */
+function tableAbsente(e: { code?: string; message?: string } | null, nom = 'menage_produits'): boolean {
+  return Boolean(e && (e.code === 'PGRST205' || e.code === '42P01' || (e.message ?? '').includes(nom)));
 }
 
 /**
@@ -89,7 +93,7 @@ function sansColonnes15(v: Ligne | Ligne[] | undefined): Ligne | Ligne[] | undef
 }
 
 /** Champs d'une tâche qui bougent quand on la fait, la reporte ou la réserve. */
-const CHAMPS_ETAT = ['derniere_fois', 'derniere_par', 'reporte_le', 'reporte_jusqu_au', 'reserve_par', 'reserve_le'] as const;
+const CHAMPS_ETAT = ['derniere_fois', 'derniere_par', 'reporte_le', 'reporte_jusqu_au', 'reserve_par', 'reserve_le', 'declenchee_le'] as const;
 
 export interface NouvelleTache {
   nom: string;
@@ -143,6 +147,8 @@ function appliquer(e: Etat, op: Operation): Etat {
   }
   const suite = { ...e, [cle]: liste.filter((x) => x.id !== op.id) };
   if (op.table === 'menage_pieces') suite.taches = suite.taches.filter((t) => t.piece_id !== op.id);
+  // Une tâche supprimée ne peut plus être la suite d'une autre (la base fait pareil : on delete set null).
+  if (op.table === 'menage_taches') suite.taches = suite.taches.map((t) => (t.suivante_id === op.id ? { ...t, suivante_id: null } : t));
   return suite;
 }
 
@@ -272,12 +278,14 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
   const [etat, setEtat] = useState<Etat>(() => {
     const c = lire<Cache | null>(CLES.cache, null);
     return c && c.foyerId === foyerId
-      ? { foyer: c.foyer, profils: c.profils, pieces: c.pieces, taches: c.taches, produits: c.produits ?? [] }
+      ? { foyer: c.foyer, profils: c.profils, pieces: c.pieces, taches: c.taches, produits: c.produits ?? [], materiel: c.materiel ?? [] }
       : VIDE;
   });
   // La base a-t-elle les ajouts de la V1.5 (placard, fiches) ?
   const [base15, setBase15] = useState<boolean>(() => lire<Cache | null>(CLES.cache, null)?.base15 ?? true);
   const [detailBase, setDetailBase] = useState<string | null>(null);
+  // La base a-t-elle la table du matériel (V1.14) ?
+  const [baseMateriel, setBaseMateriel] = useState(true);
   // La base a-t-elle la colonne de la V1.6 (pièce à l'arrêt) ?
   const [base16, setBase16] = useState<boolean>(() => lire<Cache | null>(CLES.cache, null)?.base16 ?? true);
   const base16Ref = useRef(base16);
@@ -373,7 +381,7 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
 
   const charger = useCallback(async () => {
     if (!(await vider())) return; // pas de réseau : on garde l'écran tel quel
-    const [f, p, pi, t, pr, colonne16, colonneRecente] = await Promise.all([
+    const [f, p, pi, t, pr, colonne16, colonneRecente, ma] = await Promise.all([
       supabase.from('menage_foyers').select('*').eq('id', foyerId).maybeSingle(),
       supabase.from('menage_profils').select('*').eq('foyer_id', foyerId).order('cree_le', { ascending: true }),
       supabase.from('menage_pieces').select('*').eq('foyer_id', foyerId).order('ordre', { ascending: true }),
@@ -383,13 +391,16 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
       supabase.from('menage_pieces').select('id, en_pause_depuis').eq('foyer_id', foyerId).limit(1),
       // Sonde des colonnes récentes de menage_taches (schema.sql V1.8 et suivants).
       supabase.from('menage_taches').select(['id', ...COLONNES_RECENTES].join(', ')).eq('foyer_id', foyerId).limit(1),
+      supabase.from('menage_materiel').select('*').eq('foyer_id', foyerId).order('cree_le', { ascending: true }),
     ]);
     const produitsAbsents = tableAbsente(pr.error);
-    if (f.error || p.error || pi.error || t.error || (pr.error && !produitsAbsents)) {
+    const materielAbsent = tableAbsente(ma.error, 'menage_materiel');
+    if (f.error || p.error || pi.error || t.error || (pr.error && !produitsAbsents) || (ma.error && !materielAbsent)) {
       setStatut('hors-ligne');
       return;
     }
     setBase15(!produitsAbsents);
+    setBaseMateriel(!materielAbsent);
     const e16 = colonne16.error as { code?: string; message?: string } | null;
     const sans16 = Boolean(e16 && (e16.code === '42703' || e16.code === 'PGRST204' || /en_pause_depuis/.test(e16.message ?? '')));
     setBase16(!sans16);
@@ -412,6 +423,7 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
       pieces: pi.data as Piece[],
       taches: t.data as Tache[],
       produits: produitsAbsents ? [] : (pr.data as Produit[]),
+      materiel: materielAbsent ? [] : (ma.data as Materiel[]),
     };
     for (const op of file.current) e = appliquer(e, op);
     setEtat(e);
@@ -544,6 +556,7 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
       const jour = aujourdhui();
       const avant = Object.fromEntries(CHAMPS_ETAT.map((c) => [c, t[c]])) as Partial<Tache>;
       let historiqueId: string | null = null;
+      let annulerSuite: (() => void) | null = null;
 
       if (action === 'fait' || action === 'fait_autre') {
         const quand = o.jour ?? jour;
@@ -572,6 +585,16 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
             cree_le: new Date().toISOString(),
           },
         });
+        // Chaînage (F9) : une suite faite n'attend plus ; une origine faite aujourd'hui déclenche la sienne.
+        if (t.declenchee_le) majTache(t.id, { declenchee_le: null });
+        const suivante = t.suivante_id && quand === jour ? etatRef.current.taches.find((x) => x.id === t.suivante_id) : undefined;
+        if (suivante) {
+          const apparait = momentSuite(new Date(), t.suite_delai_min ?? 0);
+          const avantSuite = suivante.declenchee_le ?? null;
+          majTache(suivante.id, { declenchee_le: apparait.toISOString() });
+          annulerSuite = () => majTache(suivante.id, { declenchee_le: avantSuite });
+          noter('suite_declenchee', { origine: t.nom, suite: suivante.nom, delai_min: t.suite_delai_min ?? 0, apparait_le: apparait.toISOString() }, suivante.id);
+        }
       } else if (action === 'demain') {
         majTache(t.id, { reporte_le: jour, reporte_jusqu_au: ajouterJours(jour, 1), reserve_par: null, reserve_le: null });
       } else {
@@ -588,6 +611,7 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
 
       return (silencieux = false) => {
         majTache(t.id, avant);
+        annulerSuite?.();
         if (historiqueId) executer({ table: 'menage_historique', type: 'delete', id: historiqueId });
         if (!silencieux) noter('annulation', { action, depuis: o.depuis, tache: t.nom }, t.id);
       };
@@ -632,6 +656,39 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
     [executer, foyerId, noter],
   );
 
+  // ---------- Chaînage (F9) ------------------------------------------------------
+
+  /** Pose des liens origine → suite (catalogue ou réglage) : l'origine garde la suite et son délai, la suite perd son rythme. */
+  const poserLiens = useCallback(
+    (liens: LienPose[], depuis: 'catalogue' | 'reglage') => {
+      for (const l of liens) {
+        executer({ table: 'menage_taches', type: 'update', id: l.origineId, valeurs: { suivante_id: l.suiteId, suite_delai_min: l.delaiMin } });
+        executer({ table: 'menage_taches', type: 'update', id: l.suiteId, valeurs: { suite_seule: true } });
+        noter('suite_reglee', { suite: true, delai_min: l.delaiMin, depuis }, l.origineId);
+      }
+    },
+    [executer, noter],
+  );
+
+  /** Règle (ou retire, avec `null`) la suite d'une tâche. Une suite sans plus aucune origine redevient une tâche normale. */
+  const lierSuite = useCallback(
+    (origine: Tache, suiteId: string | null, delaiMin: number) => {
+      const taches = etatRef.current.taches;
+      const ancienne = origine.suivante_id ?? null;
+      if (ancienne === suiteId && (suiteId === null || (origine.suite_delai_min ?? 0) === delaiMin)) return;
+      if (suiteId) {
+        poserLiens([{ origineId: origine.id, suiteId, delaiMin }], 'reglage');
+      } else {
+        executer({ table: 'menage_taches', type: 'update', id: origine.id, valeurs: { suivante_id: null, suite_delai_min: null } });
+        noter('suite_reglee', { suite: false }, origine.id);
+      }
+      if (ancienne && ancienne !== suiteId && !taches.some((x) => x.id !== origine.id && x.suivante_id === ancienne)) {
+        executer({ table: 'menage_taches', type: 'update', id: ancienne, valeurs: { suite_seule: false, declenchee_le: null } });
+      }
+    },
+    [executer, noter, poserLiens],
+  );
+
   // ---------- Pièces et tâches ---------------------------------------------------
 
   const creerPieces = useCallback(
@@ -664,10 +721,16 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
         })),
       );
       if (pieces.length) executer({ table: 'menage_pieces', type: 'insert', valeurs: pieces });
-      if (taches.length) executer({ table: 'menage_taches', type: 'insert', valeurs: taches });
+      if (taches.length) {
+        executer({ table: 'menage_taches', type: 'insert', valeurs: taches });
+        poserLiens(
+          liensCatalogue([...e.taches, ...taches.map((x) => ({ id: x.id, nom: x.nom, suivante_id: null }))], new Set(taches.map((x) => x.id))),
+          'catalogue',
+        );
+      }
       return pieces.map((p) => p.id);
     },
-    [executer, foyerId],
+    [executer, foyerId, poserLiens],
   );
 
   const modifierPiece = useCallback(
@@ -720,9 +783,10 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
         },
       });
       noter('tache_creee', { tache: n.nom, rythme: n.rythme, duree: n.duree, depuis }, id);
+      poserLiens(liensCatalogue([...etatRef.current.taches, { id, nom: n.nom, suivante_id: null }], new Set([id])), 'catalogue');
       return id;
     },
-    [executer, foyerId, noter],
+    [executer, foyerId, noter, poserLiens],
   );
 
   const modifierTache = useCallback(
@@ -750,10 +814,16 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
   const supprimerTache = useCallback(
     (t: Tache) => {
       const copie = { ...t };
+      // Sa suite, si plus aucune autre tâche ne l'attend, redevient une tâche normale.
+      const taches = etatRef.current.taches;
+      const suite = t.suivante_id ? taches.find((x) => x.id === t.suivante_id) : undefined;
+      const orpheline = Boolean(suite && !taches.some((x) => x.id !== t.id && x.suivante_id === suite.id));
       executer({ table: 'menage_taches', type: 'delete', id: t.id });
+      if (suite && orpheline) executer({ table: 'menage_taches', type: 'update', id: suite.id, valeurs: { suite_seule: false, declenchee_le: null } });
       noter('tache_supprimee', { tache: t.nom, rythme: t.rythme_jours, duree: t.duree_min }, t.id);
       return () => {
         executer({ table: 'menage_taches', type: 'insert', valeurs: copie });
+        if (suite && orpheline) executer({ table: 'menage_taches', type: 'update', id: suite.id, valeurs: { suite_seule: true, declenchee_le: suite.declenchee_le ?? null } });
         noter('annulation', { action: 'tache_supprimee', tache: t.nom }, t.id);
       };
     },
@@ -881,6 +951,64 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
     [ajouterProduit, executer, moi, noter],
   );
 
+  // ---------- Matériel et lieux de rangement (F10, F11) ---------------------------
+
+  /** Dit où est rangé un produit du placard (vide : on ne sait pas). */
+  const definirLieuProduit = useCallback(
+    (x: Produit, lieu: string) => {
+      const l = lieu.trim() || null;
+      executer({ table: 'menage_produits', type: 'update', id: x.id, valeurs: { lieu: l } });
+      noter('lieu_defini', { sorte: 'produit', nom: x.nom, a_lieu: Boolean(l) });
+    },
+    [executer, noter],
+  );
+
+  /** Dit où est rangé un matériel. La ligne n'est créée en base qu'à ce moment-là (catalogue) ou à sa création (matériel maison). */
+  const definirLieuMateriel = useCallback(
+    (ref: { id?: string | null; cle?: string | null; nom: string; icone: string }, lieu: string) => {
+      const l = lieu.trim() || null;
+      const liste = etatRef.current.materiel;
+      const existant = (ref.id ? liste.find((x) => x.id === ref.id) : undefined) ?? (ref.cle ? liste.find((x) => x.cle === ref.cle) : undefined);
+      if (existant) {
+        executer({ table: 'menage_materiel', type: 'update', id: existant.id, valeurs: { lieu: l } });
+      } else {
+        executer({
+          table: 'menage_materiel',
+          type: 'insert',
+          valeurs: { id: uuid(), foyer_id: foyerId, cle: ref.cle ?? null, nom: ref.nom, icone: ref.icone, lieu: l, cree_le: new Date().toISOString() },
+        });
+      }
+      noter('lieu_defini', { sorte: 'materiel', nom: ref.nom, a_lieu: Boolean(l), catalogue: Boolean(ref.cle) });
+    },
+    [executer, foyerId, noter],
+  );
+
+  const ajouterMateriel = useCallback(
+    (n: { nom: string; icone: string; lieu?: string }) => {
+      const lieu = n.lieu?.trim() || null;
+      executer({
+        table: 'menage_materiel',
+        type: 'insert',
+        valeurs: { id: uuid(), foyer_id: foyerId, cle: null, nom: n.nom, icone: n.icone, lieu, cree_le: new Date().toISOString() },
+      });
+      noter('materiel_cree', { nom: n.nom, a_lieu: Boolean(lieu) });
+    },
+    [executer, foyerId, noter],
+  );
+
+  /** Retire un matériel (une ligne du catalogue repasse simplement « lieu inconnu »). */
+  const supprimerMateriel = useCallback(
+    (m: Materiel) => {
+      executer({ table: 'menage_materiel', type: 'delete', id: m.id });
+      noter('materiel_supprime', { nom: m.nom });
+      return () => {
+        executer({ table: 'menage_materiel', type: 'insert', valeurs: { ...m } as unknown as Ligne });
+        noter('annulation', { action: 'materiel_supprime', nom: m.nom });
+      };
+    },
+    [executer, noter],
+  );
+
   // ---------- Pièce à l'arrêt (poêle hors saison) ----------------------------
 
   /** À l'arrêt : les tâches de la pièce sortent du check et de la jauge, leur fraîcheur est figée. */
@@ -928,6 +1056,7 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
     base15,
     base16,
     baseRecente,
+    baseMateriel,
     detailBase,
     statut,
     enAttente,
@@ -954,6 +1083,11 @@ export function useMaison(membre: Membre, onRefus?: () => void) {
     modifierProduit,
     supprimerProduit,
     ajouterAuxCourses,
+    lierSuite,
+    definirLieuProduit,
+    definirLieuMateriel,
+    ajouterMateriel,
+    supprimerMateriel,
     mettreALArret,
     remettreEnMarche,
   };

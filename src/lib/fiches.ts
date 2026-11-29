@@ -31,6 +31,22 @@ const FICHES_PAR_NOM: Record<string, Fiche> = {
       'Si la poubelle sent : une cuillère de bicarbonate au fond, sous le sac.',
     ],
   },
+  'Remettre un sac poubelle': {
+    besoins: [['sacs-poubelle']],
+    etapes: ['Ouvrir un sac neuf et le replier autour du bord de la poubelle.', 'Poser le sac de rechange au fond, pour le prochain.'],
+    astuce: 'Un sac de plus au fond du seau : le prochain changement prend dix secondes.',
+  },
+  'Faire les courses': {
+    etapes: [
+      'Regarder la liste « Aux courses » du placard.',
+      'Ajouter ce qui manque dans le frigo et les placards.',
+      'Faire les courses : une fois rentré·e, « Ranger les courses » apparaît.',
+    ],
+  },
+  'Ranger les courses': {
+    etapes: ['Frais et surgelés d’abord, au frigo et au congélateur.', 'Puis le reste dans les placards : les produits récents derrière.'],
+    astuce: 'Profite-en pour jeter ce qui est périmé et noter ce qui est bientôt fini.',
+  },
   'Sortir le tri': {
     besoins: [['sacs-tri']],
     etapes: [
@@ -98,6 +114,15 @@ const FICHES_PAR_NOM: Record<string, Fiche> = {
       'Commencer par le panier du bas : l’eau restée sur les tasses du haut ne coulera pas sur la vaisselle sèche.',
       'Puis le panier du haut et les couverts.',
       'Vérifier qu’il reste des pastilles pour le prochain lavage.',
+    ],
+    astuce: 'Les voyants sel et liquide de rinçage indiquent quand en remettre.',
+  },
+  'Lancer le lave-vaisselle': {
+    besoins: [['pastilles-lv'], ['sel-lv'], ['liquide-rincage']],
+    etapes: [
+      'Racler les assiettes (pas besoin de les rincer), les ranger sans les empiler.',
+      'Mettre une pastille et choisir le programme.',
+      'Lancer : « Vider le lave-vaisselle » apparaîtra plus tard.',
     ],
     astuce: 'Les voyants sel et liquide de rinçage indiquent quand en remettre.',
   },
@@ -384,6 +409,14 @@ const FICHES_PAR_NOM: Record<string, Fiche> = {
   },
 
   // ---------- Buanderie et balcon ----------
+  'Étendre le linge': {
+    etapes: [
+      'Secouer chaque pièce avant de l’étendre : moins de plis, séchage plus rapide.',
+      'Étendre sans serrer, les vêtements épais à l’air libre et les fins entre eux.',
+      'Quand c’est sec, « Plier et ranger le linge » apparaît.',
+    ],
+    astuce: 'Un linge resté trop longtemps dans le tambour prend une odeur d’humidité : le sortir dès la fin du cycle.',
+  },
   'Plier et ranger le linge': {
     etapes: ['Plier dès que c’est sec : moins de repassage.', 'Faire une pile par personne et par pièce.', 'Ranger dans la foulée.'],
   },

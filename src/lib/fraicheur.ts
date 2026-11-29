@@ -3,6 +3,7 @@
 import { ajouterJours, ecart, type Jour } from './dates.ts';
 import type { Piece, Tache } from './types.ts';
 import { ficheDe } from './fiches.ts';
+import { estSuite, suitePrete } from './chaine.ts';
 
 /** Une tâche entre dans le check quand il lui reste 10 % de fraîcheur ou moins. */
 export const SEUIL_DUE = 0.1;
@@ -70,12 +71,14 @@ export function urgence(t: Tache, jour: Jour): number {
   return joursDepuis(t, jour) / t.rythme_jours;
 }
 
-/** Tâche de fond : plus de 2× son rythme depuis la dernière fois. */
+/** Tâche de fond : plus de 2× son rythme depuis la dernière fois (jamais une suite, qui n'a pas de rythme). */
 export function estDeFond(t: Tache, jour: Jour): boolean {
-  return urgence(t, jour) > SEUIL_FOND;
+  return !estSuite(t) && urgence(t, jour) > SEUIL_FOND;
 }
 
-export function estDue(t: Tache, jour: Jour): boolean {
+export function estDue(t: Tache, jour: Jour, maintenant: number = Date.now()): boolean {
+  // Une suite (F9) n'a pas de rythme : elle est due quand son origine l'a déclenchée et que l'heure est passée.
+  if (estSuite(t)) return !estReportee(t, jour) && suitePrete(t, maintenant);
   if (estFaiteLe(t, jour) || estReportee(t, jour)) return false;
   return 1 - urgence(t, jour) <= SEUIL_DUE + 1e-9;
 }
@@ -84,18 +87,20 @@ export function estDue(t: Tache, jour: Jour): boolean {
  * Jauge de la maison, en % : moyenne des fraîcheurs pondérée par la durée,
  * pour qu'oublier les poubelles ne pèse pas autant que les vitres.
  */
-export function jauge(taches: Tache[], jour: Jour): number | null {
+export function jauge(toutes: Tache[], jour: Jour): number | null {
+  const taches = toutes.filter((t) => !estSuite(t)); // une suite n'a pas de fraîcheur
   const poids = taches.reduce((s, t) => s + t.duree_min, 0);
   if (!poids) return null;
   const somme = taches.reduce((s, t) => s + fraicheur(t, jour) * t.duree_min, 0);
   return Math.round((100 * somme) / poids);
 }
 
-/** Ordre du check : petites victoires d'abord, puis la plus urgente. */
+/** Ordre du check : les suites déclenchées d'abord (la vaisselle est propre), puis les petites victoires, puis la plus urgente. */
 export function trierPourCheck(taches: Tache[], jour: Jour): Tache[] {
+  const rang = (t: Tache) => (estSuite(t) ? 0 : t.duree_min <= DUREE_COURTE ? 1 : 2);
   return [...taches].sort((a, b) => {
-    const ca = a.duree_min <= DUREE_COURTE ? 0 : 1;
-    const cb = b.duree_min <= DUREE_COURTE ? 0 : 1;
+    const ca = rang(a);
+    const cb = rang(b);
     if (ca !== cb) return ca - cb;
     return urgence(b, jour) - urgence(a, jour) || a.nom.localeCompare(b.nom, 'fr');
   });
@@ -110,7 +115,7 @@ export function candidatesCheck(taches: Tache[], jour: Jour, maintenant: number 
     taches.filter((t) =>
       estReserveeLe(t, jour)
         ? !estFaiteLe(t, jour)
-        : estDue(t, jour) && !refuseeRecemment(t, maintenant),
+        : estDue(t, jour, maintenant) && !refuseeRecemment(t, maintenant),
     ),
     jour,
   );
@@ -172,7 +177,7 @@ export function propositionSuivante(
   const dues = candidatesCheck(taches, jour, maintenant).filter(permise);
   if (dues.length) return dues[0];
   const autres = taches
-    .filter((t) => permise(t) && !horsJeu(t, jour) && !refuseeRecemment(t, maintenant))
+    .filter((t) => permise(t) && !estSuite(t) && !horsJeu(t, jour) && !refuseeRecemment(t, maintenant))
     .sort((a, b) => urgence(b, jour) - urgence(a, jour) || a.duree_min - b.duree_min || a.nom.localeCompare(b.nom, 'fr'));
   return autres[0] ?? null;
 }
@@ -180,7 +185,7 @@ export function propositionSuivante(
 /** Les tâches Quick de la liste « J'ai 1 min », la plus en retard d'abord (refusées comprises : on les choisit soi-même). */
 export function quicksDuJour(taches: Tache[], jour: Jour): Tache[] {
   return taches
-    .filter((t) => estQuick(t) && !estFaiteLe(t, jour) && !estReportee(t, jour))
+    .filter((t) => estQuick(t) && (!estSuite(t) || suitePrete(t)) && !estFaiteLe(t, jour) && !estReportee(t, jour))
     .sort((a, b) => urgence(b, jour) - urgence(a, jour) || a.nom.localeCompare(b.nom, 'fr'));
 }
 

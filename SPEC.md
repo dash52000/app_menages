@@ -1,6 +1,6 @@
 # SPEC — Coup de frais
 
-Repo : `dash52000/app_menages` · Version au 25/11/2026 : 1.12.2 en ligne ; 1.13.0 (IA1) en PR, pas encore mergée · J0 à J2 en ligne, migrations F4, `quick`, J3 sécurité et IA0 passées ; fonction `llm` en version 8 depuis le 25/11 (IA1 ; essai réel IA0 du 25/11 : texte et image OK avec Gemini, délai de 8 s confirmé) · Fiche mise à jour : 25/11/2026
+Repo : `dash52000/app_menages` · Version au 29/11/2026 : 1.14.0 (F9 à F11 : chaînage, matériel, motifs de refus) en PR, migration `2026-11-29_chainage_materiel_friction.sql` pas encore lancée ; 1.13.0 (IA1) en ligne depuis le 25/11 (PR #7 mergée, déploiement réussi) · J0 à J2 en ligne, migrations F4, `quick`, J3 sécurité et IA0 passées ; fonction `llm` en version 8 depuis le 25/11 (IA1 ; essai réel IA0 du 25/11 : texte et image OK avec Gemini, délai de 8 s confirmé) · Fiche mise à jour : 29/11/2026
 À lire d'abord : `SOCLE.md` (planchers et conventions). Cette fiche ne répète pas le socle.
 
 ---
@@ -66,6 +66,14 @@ Les jours de test (31/10, 01/11, 10/11) gonflent certains chiffres. `supabase/me
 - Nouvel événement `ia_saisie` (écrit par l'appli, **sans le texte tapé ni le contenu des cartes**) : `issue` (`acceptee` | `refusee` | `vide` | `indisponible`), `nb_chars`, `nb_cartes`, `nb_cocher`, `nb_nouvelles`, `rejetees_serveur`, `ecartees_telephone`, et pour `acceptee` : `nb_cochees`, `nb_creees` ; `raison` quand l'IA n'a pas répondu ; `test` en session de test. Les cartes cochées passent par `agir` (`bouton_tache` avec `depuis: 'ia'`), les créations par `ajouterTache` (`tache_creee` avec `depuis: 'ia'`).
 - `llm_appel` reçoit la consigne `saisie` (même forme, sans contenu).
 
+**Réalisé en V1.14 (F9 à F11)** (`supabase/migrations/2026-11-29_chainage_materiel_friction.sql`, repris dans `schema.sql` ; **à lancer avant de déployer la 1.14.0**, tout est additif)
+- `taches.suivante_id` (la tâche qui apparaît quand celle-ci est faite ; supprimée, le lien tombe), `taches.suite_delai_min` (0 à 10 080 min), `taches.suite_seule` (la suite n'a pas de rythme à elle ; recopié sur la suite pour que les fonctions pures n'aient pas à chercher son origine), `taches.declenchee_le` (à partir de quand la suite apparaît).
+- `produits.lieu` (texte libre : une pièce ou « Ailleurs… » ; vide = on ne sait pas).
+- `menage_materiel` (id, foyer_id, cle, nom, icone, lieu, cree_le) : RLS « mon foyer » comme les autres tables, unique (foyer_id, cle) quand `cle` est renseignée. Une ligne n'existe qu'une fois son lieu dit (matériel du catalogue `materiel.ts`) ou si elle est créée à la main. Pas d'état ok/bas/vide pour le matériel. Pas de temps réel sur cette table (relue au chargement).
+- Les nouvelles colonnes ne sont écrites que quand elles servent : avant la migration, cocher une tâche ordinaire continue de marcher.
+- Événements : `suite_declenchee` (suite, délai), `refus_motif` (motif : `pas_envie` | `manque` | `pas_le_moment` | `trop_long`, depuis `check` ou `quick`), `manque_pointe` (ce qui manque, produit ou matériel), plus les écritures de lieu et de lien. Aucune colonne en plus sur `taches` pour les motifs : tout passe par le journal.
+- Export CSV : `suivante_id`, `suite_delai_min`, `suite_seule` pour les tâches, `lieu` pour les produits, nouveau fichier `materiel`.
+
 **Prévu**
 - `propositions_ia` (id, foyer_id, type, payload JSON, statut proposée/acceptée/refusée, cree_le, traite_par) : **reportée à IA3**, où le résultat mis en cache 7 jours a besoin d'un stockage. Pas utile à IA1 (voir §16, 25/11 IA1).
 
@@ -118,6 +126,24 @@ Ajout : champ « Dis-le en une phrase » dans Aujourd'hui (V1.13, IA1 : écrire,
 - Auteur par défaut = profil connecté ; « fait par l'autre » en 1 tap : un second rond coloré, à l'initiale de l'autre profil, à côté du ✓ de chaque ligne de pièce (l'ancien « C'était Laeti ? » reste après un ✓).
 - Taux de correction d'auteur sous 10 % sur 2 semaines.
 
+**F9 — Chaînage de tâches** · *code fait en V1.14*
+- Une tâche peut en déclencher une autre (lancer le lave-vaisselle → le vider). Le lien se règle dans la fiche de la tâche d'origine, section « Ensuite » : la suite et le délai (tout de suite, 30 min, 1 h, 2 h, 4 h, le lendemain). Pot commun : la suite est pour l'un ou l'autre.
+- Chaînes préremplies à la création de leurs deux tâches (elles ne se posent jamais sur un lien retiré à la main) : lave-vaisselle → vider (2 h) ; lessive → étendre (1 h) → plier et ranger (le lendemain) ; poubelles sortie → nouveau sac (tout de suite) ; courses → ranger les courses (tout de suite). Les tâches manquantes sont au catalogue (non cochées).
+- La suite **n'a pas de rythme à elle** : elle n'existe qu'une fois déclenchée. Elle passe en tête du check (« Suite · nom de l'origine ») et reste en gris tant qu'elle n'est pas faite ou reportée : aucune alerte rouge, aucun compteur (P1). Jamais « tâche de fond ».
+- Un délai qui tombe entre 22 h et 7 h fait apparaître la suite à 7 h le lendemain ; un délai nul n'est pas décalé. Pas de notification.
+- Cocher une suite sans avoir coché son origine = simple coche, rien de caché dans l'historique. Annuler l'origine annule aussi le déclenchement.
+- Un test (`chaine.test.ts`) couvre la règle de nuit, l'apparition de la suite, les boucles et les chaînes du catalogue.
+
+**F10 — Matériel** · *code fait en V1.14*
+- Section « Matériel » du placard : où c'est rangé (aspirateur, balai, seau…) ; catalogue court plus du matériel ajouté à la main. Pas d'état, pas de relance.
+- Dans la fiche d'une tâche, « À prendre » réunit les produits et le matériel, avec « Où c'est ? » en 1 tap quand le lieu n'est pas connu. Le matériel d'une fiche qui n'est pas au catalogue reste en texte.
+
+**F11 — Anti-friction : motifs de refus et lieux** · *code fait en V1.14 ; à mesurer sur 2 semaines avant d'aller plus loin*
+- Après « Autre proposition » (check et « J'ai 1 min »), une bande facultative propose 4 motifs en 1 tap : Pas envie · Il manque un truc · Pas le moment · Trop long ou flou. Ignorable ; écrit dans le journal seulement.
+- « Il manque un truc » ouvre « À prendre » : 1 tap sur ce qui manque. Produit : « Il n'y en a plus » (état « vide », avec « Aux courses » proposé, jamais imposé) ou « Rangé ailleurs ». Matériel : « Je ne le trouve pas » → « C'est où chez vous ? » (facultatif).
+- Les lieux ne sont demandés que quand ça coince : pas de catalogue de lieux prérempli.
+- Mis de côté : prioriser les tâches « à portée » (dont les produits sont dans la pièce) ; on mesure d'abord les motifs, comme pour F2 et F3.
+
 ## 8. Sécurité · *relue le 25/11 (J3) ; correctif lancé en prod le 25/11 après déploiement de la 1.11.0*
 
 **Audit du 25/11** (règles en base, fonctions, advisors Supabase sécurité et performance)
@@ -168,7 +194,7 @@ Ajout : champ « Dis-le en une phrase » dans Aujourd'hui (V1.13, IA1 : écrire,
 
 **Fini quand…**
 - **IA0 — Brique** : bascule testée en simulant 429 puis 503 sur chaque modèle de la chaîne ; échec complet sans erreur bloquante ; aucun secret dans le client ni le repo. · *code et tests faits en V1.12 (`supabase/functions/llm/chaine.test.ts` : 429 et 503 sur chacun des 6 modèles, délai, JSON invalide, 400/401, réseau coupé, tout en échec ; `src/lib/ia.test.ts` : l'appli reçoit `null`, jamais d'exception) ; essai réel depuis Réglages (« Essai IA », visible en session de test) fait le 25/11 : texte et image OK, bascule observée une fois en vrai*
-- **IA1 — Saisie en langage naturel** : « on a fait la salle de bain à fond » → cartes de cases à cocher parmi les tâches existantes (la liste est fournie au modèle sous forme de références, lue côté serveur), ou carte de nouvelle tâche (pièce, rythme, durée). 3 taps au maximum : écrire, envoyer, OK. · *code et tests faits en V1.13 (`consignes.test.ts` : références, prénoms, bornes, doublons, plafonds ; `chaine.test.ts` : un modèle qui invente des ids fait passer au suivant ; `saisie.test.ts` et `ia.test.ts` côté appli) ; `llm` v8 déployée le 25/11 (version en ligne vérifiée avant : v7 ; code en ligne relu après, conforme au repo) ; **reste** : mise en ligne de la 1.13.0 (merge de la PR) et essai réel avec de vraies phrases*
+- **IA1 — Saisie en langage naturel** : « on a fait la salle de bain à fond » → cartes de cases à cocher parmi les tâches existantes (la liste est fournie au modèle sous forme de références, lue côté serveur), ou carte de nouvelle tâche (pièce, rythme, durée). 3 taps au maximum : écrire, envoyer, OK. · *code et tests faits en V1.13 (`consignes.test.ts` : références, prénoms, bornes, doublons, plafonds ; `chaine.test.ts` : un modèle qui invente des ids fait passer au suivant ; `saisie.test.ts` et `ia.test.ts` côté appli) ; `llm` v8 déployée le 25/11 (version en ligne vérifiée avant : v7 ; code en ligne relu après, conforme au repo) ; 1.13.0 en ligne le 25/11 (PR #7) ; essai réel avec de vraies phrases le soir du 25/11 : « ça marche bien » (Damien) ; **reste** : relire les événements `ia_saisie` du journal après quelques jours d'usage, et ajuster la consigne si les cartes sont trop larges ou trop timides*
 - **IA2 — Tâches du jour** : le LLM transforme « j'ai 20 min, Laeti rentre à 18 h » en paramètres (minutes, pièces à éviter) ; le **classement est fait par le code** (retard, durée, refus récents). Sans IA, un curseur de durée prend le relais.
 - **IA3 — Revue du journal** : le journal est agrégé en SQL (retards, refus, rythmes modifiés, doublons probables) ; le LLM ne reçoit pas les lignes brutes, formule des propositions et juge les cas ambigus. Résultat mis en cache 7 jours. À lancer seulement après F1 et au moins 2 semaines de journal propre.
 - **IA4 — Photo** : une photo de pièce suggère des tâches, une photo de produit l'ajoute au placard. Image réduite sur le téléphone avant envoi, non stockée, chaîne vision uniquement.
@@ -193,6 +219,8 @@ NFC ; tâches attitrées ; suivi de rivaux, classements, niveaux, XP ; chat libr
 - Fiches illustrées pour les tâches créées librement.
 - IA1, à voir après usage réel : qui l'a fait (« Laeti l'a fait ») et quand (« hier ») dits dans la phrase ; pour l'instant l'auteur est le profil connecté et le jour est aujourd'hui, corrigeables en 1 tap. Une tâche créée par la saisie n'est pas cochée « faite aujourd'hui » d'office.
 - Photo réelle (jusqu'à 2 Mo) à tester avec la chaîne vision : revient à IA4.
+- Prioriser les tâches « à portée » (produits et matériel déjà dans la pièce) : mis de côté le 29/11, à reprendre après 2 semaines de motifs de refus (F11).
+- Chaînage : un bouton « Suggéré » existe pour les chaînes du catalogue ; pas de chaînes proposées d'après l'historique.
 
 ## 14. Questions ouvertes
 
@@ -200,6 +228,9 @@ Q1 à Q5 et Q7 tranchées le 25/11 (voir §16). Restent :
 - **Q6** : heure, canal et contenu du rappel unique (J8).
 - **Q9** : les tables de Panier (`produits`, `produits_alias`, `articles_liste`, `courses`, `courses_articles`), dans lesquelles Coup de frais écrit pour « Aux courses », ont une règle « toujours vrai » pour `anon` et `authenticated` : n'importe qui ayant la clé publique peut les lire et les modifier. Hors périmètre de cette fiche (autre appli) ; à traiter dans Panier (Opus).
 - **Q8** : valider avec Laeti la restauration des durées d'avant pour les 8 tâches passées à 1 min (F5).
+- **Q10** : après 2 semaines de motifs de refus (F11), lesquels dominent ? Décide si on reprend « à portée » ou si on simplifie les fiches (« Trop long ou flou »).
+- **Q11** : le foyer en ligne n'a pas « Lancer le lave-vaisselle », « Étendre le linge », « Remettre un sac poubelle », « Faire les courses » ni « Ranger les courses » : les chaînes préremplies ne se forment qu'une fois ces tâches ajoutées depuis le catalogue (ou liées à la main dans « Ensuite »).
+- **Q12** : le matériel du catalogue recoupe quelques produits-outils déjà au placard (balai, seau, serpillière, raclette, brosse WC, pelle) : à décider si on les retire de la liste des produits.
 
 ## 15. Jalons (modèle indiqué pour économiser les crédits)
 
@@ -209,7 +240,8 @@ Q1 à Q5 et Q7 tranchées le 25/11 (voir §16). Restent :
 | J1 | F2, F3, F5, F8 | Sonnet · code livré en 1.9.0 |
 | J2 | F6 | Sonnet · code livré en 1.10.0 |
 | J3 | §8 sécurité et RLS, puis IA0 | Opus · sécurité en 1.11.0, IA0 en 1.12.0 |
-| J4 | IA1 | Sonnet · code livré en 1.13.0 (PR) ; `llm` v8 déployée le 25/11 |
+| J4 | IA1 | Sonnet · 1.13.0 en ligne le 25/11 ; `llm` v8 déployée le 25/11 ; essai réel validé par Damien le 25/11 |
+| J4b | F9, F10, F11 (chaînage, matériel, motifs) | Sonnet · code livré en 1.14.0 (PR) ; migration à lancer avant le déploiement |
 | J5 | IA2 | Sonnet |
 | J6 | IA3 (après 2 semaines de journal propre) | Sonnet |
 | J7 | IA4 | Sonnet |
@@ -230,6 +262,8 @@ Q1 à Q5 et Q7 tranchées le 25/11 (voir §16). Restent :
 - **25/11/2026 (IA1, découpage validé)** : pas de table `propositions_ia` en IA1 (reportée à IA3) : événement journal `ia_saisie` avec seulement des compteurs, aucune migration ; le téléphone n'envoie que la phrase, la fonction lit tâches, pièces et prénoms avec le jeton de l'appelant et donne des références courtes au modèle ; prénoms remplacés par « quelqu'un » avant l'envoi ; validateur strict, carte rejetée plutôt que réponse entière (sauf si plus aucune carte valable) ; cartes cochées par défaut, sauf tâche déjà faite aujourd'hui ; une seule validation « OK », annulation en bloc ; une tâche créée n'est pas cochée faite d'office ; `agir` et `ajouterTache` reçoivent `depuis: 'ia'`.
 - **25/11/2026 (J3, sécurité)** : limites d'essais 5 par téléphone / 15 min et 30 pour le projet / 1 h (jonction), 3 par téléphone et 20 pour le projet / 24 h (création) ; code toujours à 6 signes (la limite suffit) ; un essai bloqué l'est sans sermon (« laisse passer un quart d'heure ») ; trace des essais sans le code tapé, gardée 30 jours ; les règles de Panier ne sont pas touchées depuis cette appli (Q9).
 
+- **29/11/2026 (F9 à F11, découpage validé)** : délai par lien ; suite sans rythme propre, grise jusqu'à traitement ; origine oubliée = simple coche ; délai de nuit reporté au matin (7 h) ; lien réglé dans la fiche de l'origine (section « Ensuite ») ; matériel = où c'est rangé + « À prendre » dans la fiche, sans état ; motifs de refus en 1 tap, dans le journal seulement ; lieux demandés seulement quand ça coince ; « à portée » mis de côté (pas de préférence, on mesure d'abord) ; code écrit sans batterie de tests (un seul fichier de test ciblé), à la demande de Damien. Choix d'implémentation : `suite_seule` recopié sur la suite pour garder les fonctions de fraîcheur pures ; les colonnes ne sont écrites que quand elles servent (pas de dépendance à la migration pour cocher) ; migration à lancer avant le déploiement ; matériel sans temps réel.
+
 ## 17. Checklist « terminé » pour cette itération
 
 - [ ] J0 à J2 livrés (PR #2 mergée le 25/11) et vérifiés sur le journal (mesures du §4 recalculées hors tests)
@@ -238,5 +272,7 @@ Q1 à Q5 et Q7 tranchées le 25/11 (voir §16). Restent :
 - [x] RLS relue (J3, fait le 25/11) et correctif `2026-11-25_j3_securite.sql` lancé après déploiement de la 1.11.0 (lancé le 25/11), avant toute mise en ligne de l'IA
 - [x] Bascule 429 / 503 testée sur chaque modèle (IA0, tests simulés le 25/11) ; essai réel avec les vraies clés fait le 25/11
 - [x] Aucun secret dans le repo ni dans le client (vérifié le 25/11 : code et build)
-- [ ] IA1 : `llm` v8 déployée le 25/11 (version en ligne vérifiée avant : v7 ; code relu après) ; reste : 1.13.0 en ligne, essai réel avec de vraies phrases, événements `ia_saisie` relus dans le journal
+- [ ] F9 à F11 : migration `2026-11-29_chainage_materiel_friction.sql` lancée (les quatre colonnes de chaînage, `lieu`, `menage_materiel` : « true » partout), puis 1.14.0 déployée
+- [ ] F9 à F11 : après 2 semaines, lire les `refus_motif` du journal (Q10) et vérifier qu'aucune suite n'est restée grise des jours sans raison
+- [x] IA1 : `llm` v8 déployée le 25/11 (version en ligne vérifiée avant : v7 ; code relu après) ; 1.13.0 en ligne le 25/11 ; essai réel avec de vraies phrases validé par Damien le 25/11 ; à suivre : événements `ia_saisie` relus dans le journal après quelques jours d'usage
 - [ ] SPEC.md à jour dans le même commit que chaque jalon

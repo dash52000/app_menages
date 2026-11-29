@@ -1,5 +1,5 @@
 -- =====================================================================
--- Coup de frais (appli ménage) — schéma Supabase V1.12 (J3 : sécurité ; IA0 : quota et journal de la fonction llm)
+-- Coup de frais (appli ménage) — schéma Supabase V1.14 (J3 : sécurité ; IA0 : quota et journal ; V1.14 : chaînage, matériel, lieux)
 --
 -- Installation : Supabase > SQL Editor > New query, coller ce fichier, « Run ».
 -- Le script peut être relancé sans casse (il ne supprime rien) : pour passer
@@ -93,6 +93,16 @@ alter table menage_taches add column if not exists quick boolean;
 alter table menage_taches add column if not exists refusee_le timestamptz;
 alter table menage_taches add column if not exists fond_propose_le date;
 
+-- V1.14 : chaînage (F9). `suivante_id` : la tâche qui apparaît quand celle-ci est faite ;
+-- `suite_delai_min` : au bout de combien de minutes (la nuit, le matin suivant) ; `suite_seule` :
+-- tâche sans rythme à elle, qui n'existe que déclenchée ; `declenchee_le` : à partir de quand elle apparaît.
+alter table menage_taches add column if not exists suivante_id uuid references menage_taches(id) on delete set null;
+alter table menage_taches add column if not exists suite_delai_min integer
+  check (suite_delai_min is null or suite_delai_min between 0 and 10080);
+alter table menage_taches add column if not exists suite_seule boolean;
+alter table menage_taches add column if not exists declenchee_le timestamptz;
+create index if not exists menage_taches_suivante on menage_taches (suivante_id) where suivante_id is not null;
+
 -- ---------- Placard : produits ménagers à disposition (V1.5) -------------------
 create table if not exists menage_produits (
   id            uuid primary key default gen_random_uuid(),
@@ -110,6 +120,24 @@ create table if not exists menage_produits (
 
 create unique index if not exists menage_produits_cle on menage_produits (foyer_id, cle) where cle is not null;
 create index if not exists menage_produits_foyer on menage_produits (foyer_id);
+
+-- V1.14 : où c'est rangé chez nous (null ou vide = on ne sait pas ; jamais obligatoire).
+alter table menage_produits add column if not exists lieu text;
+
+-- ---------- Matériel durable : aspirateur, seau… (V1.14) -------------------------------
+-- Une ligne n'existe qu'une fois son lieu dit (matériel du catalogue) ou s'il est créé à la main.
+create table if not exists menage_materiel (
+  id       uuid primary key default gen_random_uuid(),
+  foyer_id uuid not null references menage_foyers(id) on delete cascade,
+  cle      text,                       -- clé du catalogue (src/lib/materiel.ts), null pour un matériel maison
+  nom      text not null,
+  icone    text not null,
+  lieu     text,
+  cree_le  timestamptz not null default now()
+);
+
+create unique index if not exists menage_materiel_cle on menage_materiel (foyer_id, cle) where cle is not null;
+create index if not exists menage_materiel_foyer on menage_materiel (foyer_id);
 
 -- ---------- Historique : une ligne par tâche faite ----------------------------
 create table if not exists menage_historique (
@@ -301,6 +329,7 @@ alter table menage_taches     enable row level security;
 alter table menage_historique enable row level security;
 alter table menage_journal    enable row level security;
 alter table menage_produits   enable row level security;
+alter table menage_materiel   enable row level security;
 
 -- J3 : règles recréées à chaque passage ; (select …) = évalué une fois par requête.
 drop policy if exists mon_foyer     on menage_foyers;
@@ -325,7 +354,7 @@ do $$
 declare
   t text;
 begin
-  foreach t in array array['menage_pieces', 'menage_taches', 'menage_historique', 'menage_journal', 'menage_produits'] loop
+  foreach t in array array['menage_pieces', 'menage_taches', 'menage_historique', 'menage_journal', 'menage_produits', 'menage_materiel'] loop
     execute format('drop policy if exists mon_foyer on %I', t);
     execute format(
       'create policy mon_foyer on %I for all to authenticated using (foyer_id = (select menage_mon_foyer())) with check (foyer_id = (select menage_mon_foyer()))',
@@ -338,7 +367,7 @@ $$;
 -- Les téléphones connectés en anonyme ont le rôle authenticated : rien ne change pour eux.
 revoke all on
   menage_foyers, menage_profils, menage_membres, menage_pieces,
-  menage_taches, menage_historique, menage_journal, menage_produits
+  menage_taches, menage_historique, menage_journal, menage_produits, menage_materiel
 from anon;
 
 
@@ -361,7 +390,7 @@ $$;
 -- ---------- Droits d'accès explicites (au cas où le projet n'expose pas les nouvelles tables) ----
 grant select, insert, update, delete on
   menage_foyers, menage_profils, menage_membres, menage_pieces,
-  menage_taches, menage_historique, menage_journal, menage_produits
+  menage_taches, menage_historique, menage_journal, menage_produits, menage_materiel
 to authenticated;
 
 -- ---------- Index (J3) ---------------------------------------------------------------
@@ -463,7 +492,7 @@ create policy sans_llm_appel_maj on menage_journal as restrictive for update to 
 -- ---------- Fait voir tout de suite les nouvelles tables et colonnes à l'API ----------------
 notify pgrst, 'reload schema';
 
--- ---------- Vérification : les sept colonnes doivent afficher « true » -----------------------
+-- ---------- Vérification : les neuf colonnes doivent afficher « true » -----------------------
 select
   to_regclass('public.menage_produits') is not null as placard_ok,
   exists (
@@ -484,4 +513,10 @@ select
       and column_name in ('quick', 'refusee_le', 'fond_propose_le')
   ) as v19_ok,
   to_regclass('public.menage_tentatives') is not null as securite_j3_ok,
-  to_regclass('public.menage_ia_usage') is not null as ia0_ok;
+  to_regclass('public.menage_ia_usage') is not null as ia0_ok,
+  (
+    select count(*) = 4 from information_schema.columns
+    where table_schema = 'public' and table_name = 'menage_taches'
+      and column_name in ('suivante_id', 'suite_delai_min', 'suite_seule', 'declenchee_le')
+  ) as chainage_ok,
+  to_regclass('public.menage_materiel') is not null as materiel_ok;

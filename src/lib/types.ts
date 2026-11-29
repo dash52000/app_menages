@@ -51,6 +51,14 @@ export interface Tache {
   refusee_le?: string | null;
   /** V1.9 : dernier jour où elle a été proposée comme tâche de fond (rotation). */
   fond_propose_le?: Jour | null;
+  /** V1.14 : tâche déclenchée par celle-ci quand on la fait (« Vider » après « Lancer »). */
+  suivante_id?: string | null;
+  /** V1.14 : délai, en minutes, entre l'origine faite et l'apparition de la suite. */
+  suite_delai_min?: number | null;
+  /** V1.14 : tâche sans rythme à elle, qui n'existe que déclenchée par une autre. */
+  suite_seule?: boolean | null;
+  /** V1.14 : à partir de quand la suite apparaît ; posé quand l'origine est faite, effacé quand la suite est faite. */
+  declenchee_le?: string | null;
   cree_le?: string;
 }
 
@@ -65,6 +73,20 @@ export interface Produit {
   courses_le: string | null;
   maj_par: string | null;
   maj_le: string;
+  /** V1.14 : où c'est rangé chez nous (renseigné quand ça coince, jamais obligatoire). */
+  lieu?: string | null;
+}
+
+/** V1.14 : matériel durable (aspirateur, seau…). Une ligne n'existe qu'une fois son lieu dit, ou s'il est créé à la main. */
+export interface Materiel {
+  id: string;
+  foyer_id: string;
+  /** Clé du catalogue (materiel.ts), null pour un matériel maison. */
+  cle: string | null;
+  nom: string;
+  icone: string;
+  lieu: string | null;
+  cree_le?: string;
 }
 
 export interface Membre {

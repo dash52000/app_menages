@@ -6,6 +6,7 @@ import type { Maison } from '../lib/useMaison.ts';
 import type { Tache } from '../lib/types.ts';
 import { Feuille } from './Feuille.tsx';
 import { Illus } from './Illus.tsx';
+import { Motifs } from './Motifs.tsx';
 import type { Message } from './Bandeau.tsx';
 
 /**
@@ -20,6 +21,8 @@ export function UneMinute({ maison, onFermer, informer }: { maison: Maison; onFe
   const proposables = useMemo(() => quicksProposables(actives, jour), [actives, jour]);
   const [passees, setPassees] = useState<string[]>([]);
   const [liste, setListe] = useState(false);
+  const [refus, setRefus] = useState<Tache | null>(null);
+  const motifs = refus && <Motifs key={refus.id} maison={maison} tache={refus} depuis="quick" onFermer={() => setRefus(null)} informer={informer} />;
   const nomPiece = (t: Tache) => maison.pieces.find((p) => p.id === t.piece_id)?.nom ?? '';
   const aAjouter = useMemo(() => quicksAAjouter(maison.pieces, maison.taches), [maison.pieces, maison.taches]);
 
@@ -35,6 +38,7 @@ export function UneMinute({ maison, onFermer, informer }: { maison: Maison; onFe
 
   const autre = (t: Tache) => {
     maison.refuser(t);
+    setRefus(t);
     if (passees.length + 1 >= MAX_AUTRES) {
       maison.noter('autre_proposition', { depuis: 'quick', tache: t.nom, rang: passees.length + 1, liste: true }, t.id);
       setListe(true);
@@ -81,6 +85,7 @@ export function UneMinute({ maison, onFermer, informer }: { maison: Maison; onFe
   if (liste || !proposee) {
     return (
       <Feuille titre="Les tâches Quick" onFermer={onFermer}>
+        {motifs}
         <p className="discret">Choisis celle qui te va maintenant.</p>
         <ul className="liste-choix-tache">
           {quicks.map((t) => (
@@ -103,6 +108,7 @@ export function UneMinute({ maison, onFermer, informer }: { maison: Maison; onFe
   const restants = MAX_AUTRES - passees.length - 1;
   return (
     <Feuille titre="J’ai 1 min" onFermer={onFermer}>
+      {motifs}
       <div className="carte une-minute">
         <div className="carte-haut">
           <Illus nom={proposee.icone} taille={56} />

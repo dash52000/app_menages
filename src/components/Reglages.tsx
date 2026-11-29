@@ -4,6 +4,7 @@ import { aujourdhui } from '../lib/dates.ts';
 import {
   csvHistorique,
   csvJournal,
+  csvMateriel,
   csvPieces,
   csvProduits,
   csvProfils,
@@ -82,6 +83,7 @@ export function Reglages({ maison, informer }: { maison: Maison; informer: (m: M
           csv('pieces', csvPieces(maison.pieces)),
           csv('taches', csvTaches(maison.taches, maison.pieces, maison.profils)),
           csv('produits', csvProduits(maison.produits, maison.profils)),
+          csv('materiel', csvMateriel(maison.materiel)),
           csv('profils', csvProfils(maison.profils)),
           csv('historique', csvHistorique(h, maison.profils)),
           csv('journal', csvJournal(j, maison.profils)),
@@ -96,6 +98,7 @@ export function Reglages({ maison, informer }: { maison: Maison; informer: (m: M
           pieces: maison.pieces,
           taches: maison.taches,
           produits: maison.produits,
+          materiel: maison.materiel,
           historique: h,
           journal: j,
         };
